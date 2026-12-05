@@ -1,48 +1,19 @@
 const { createTransport, createTestAccount, getTestMessageUrl } = require('nodemailer');
 
 /**
- * Send an email using configured SMTP credentials, or fall back to an
- * ephemeral Ethereal test account in development when credentials are unset.
+ * Send an email using Resend HTTPS API when RESEND_API_KEY is set (recommended
+ * for Render Free where SMTP ports are blocked), or Nodemailer SMTP / Ethereal fallback.
  * @param {Object} options
  * @param {string} options.email - Recipient email address
  * @param {string} options.subject - Email subject line
  * @param {string} options.message - Plain-text email body
  * @param {string} [options.html] - Optional HTML email body
- * @returns {Promise<Object>} Nodemailer sendMail info object
+ * @returns {Promise<Object>} Resend API response or Nodemailer sendMail info object
  */
 async function sendEmail(options) {
   const fromEmail = process.env.EMAIL_FROM || 'Password Reset Portal <no-reply@authportal.dev>';
 
-  // Render Free blocks outbound SMTP (ports 25/465/587); use HTTPS email APIs when configured
-  if (process.env.BREVO_API_KEY) {
-    const senderMatch = fromEmail.match(/^(?:"?([^"<]+)"?\s*)?<([^>]+)>$/);
-    const senderName = senderMatch && senderMatch[1] ? senderMatch[1].trim() : 'Password Reset Portal';
-    const senderEmail = senderMatch && senderMatch[2] ? senderMatch[2].trim() : fromEmail;
-
-    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
-      method: 'POST',
-      headers: {
-        'accept': 'application/json',
-        'api-key': process.env.BREVO_API_KEY,
-        'content-type': 'application/json'
-      },
-      body: JSON.stringify({
-        sender: { name: senderName, email: senderEmail },
-        to: [{ email: options.email }],
-        subject: options.subject,
-        textContent: options.message,
-        htmlContent: options.html || options.message
-      })
-    });
-
-    if (!response.ok) {
-      const errText = await response.text();
-      throw new Error('Brevo API error (' + response.status + '): ' + errText);
-    }
-
-    return await response.json();
-  }
-
+  // Render Free blocks outbound SMTP (ports 25/465/587); use Resend HTTPS API when configured
   if (process.env.RESEND_API_KEY) {
     const response = await fetch('https://api.resend.com/emails', {
       method: 'POST',
